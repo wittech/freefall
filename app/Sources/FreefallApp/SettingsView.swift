@@ -212,7 +212,7 @@ struct SettingsView: View {
                 Picker("Key", selection: $keyAccount) {
                     ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
                 }
-                .onChange(of: keyAccount) { _, _ in
+                .onChange(of: keyAccount) { _ in
                     keyDraft = KeychainDraft()
                 }
                 if KeychainStore.has(account: keyAccount) && !keyDraft.replacing {
@@ -389,7 +389,7 @@ struct SettingsView: View {
                     Text("OpenAI (cloud)").tag(SpeechSettings.Engine.openai)
                 }
                 .disabled(!state.voiceOn)
-                .onChange(of: state.voiceEngine) { _, _ in state.voiceName = "" }
+                .onChange(of: state.voiceEngine) { _ in state.voiceName = "" }
                 Picker("Voice", selection: $state.voiceName) {
                     Text("Default").tag("")
                     if state.voiceEngine == .system {
@@ -435,12 +435,16 @@ struct SettingsView: View {
                 launchNote = state.loginItem.note
             }))
             if let launchNote { Text(launchNote).font(T.callout).foregroundStyle(P.ink2) }
-            Toggle(isOn: $state.updateDaily) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Check for updates once a day")
-                    Text("Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: Freefall checks only when you pick Check for Updates in the menu-bar icon's right-click menu.")
-                        .font(T.callout).foregroundStyle(P.ink2)
+            if UpdateCheck.supportsRelease {
+                Toggle(isOn: $state.updateDaily) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Check for updates once a day")
+                        Text("Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: Freefall checks only when you pick Check for Updates in the menu-bar icon's right-click menu.")
+                            .font(T.callout).foregroundStyle(P.ink2)
+                    }
                 }
+            } else {
+                Text(UpdateCheck.sourceUpdate).font(T.callout).foregroundStyle(P.ink2)
             }
         }
         .onAppear {

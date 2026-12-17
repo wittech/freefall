@@ -51,6 +51,7 @@ final class UpdateController: NSObject {
     /// On launch: count the launch of a just-installed build, watch its brain,
     /// and start the daily timer (which does nothing while the setting is off).
     func start() {
+        guard UpdateCheck.supportsRelease else { return }
         installer.recordLaunch(version: current)
         state.brainHealth = { [weak self] ok in self?.brainResult(ok: ok) }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.dailyTick() }

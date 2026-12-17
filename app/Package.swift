@@ -1,10 +1,8 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 5.8
 // Freefall macOS client. Builds with Command Line Tools only (no Xcode):
-//   swift build && swift test
+//   make app from the repository root (uses swiftc for Ventura CLT 5.8)
 import Foundation
 import PackageDescription
-
-let v5: [SwiftSetting] = [.swiftLanguageMode(.v5)]
 
 // With Command Line Tools only, swift-testing's Testing.framework lives outside
 // the default search path. Add it only when xcode-select points at Command Line
@@ -32,13 +30,13 @@ let hasCLTTesting = selectedDeveloperDir() == cltDeveloperDir
     && FileManager.default.fileExists(atPath: cltFrameworks + "/Testing.framework")
 // The CLT copy of _Testing_Foundation ships without a module, so the
 // Testing+Foundation cross-import overlay is turned off.
-let testSwift: [SwiftSetting] = v5 + (hasCLTTesting
-    ? [.unsafeFlags(["-F", cltFrameworks, "-Xfrontend", "-disable-cross-import-overlays"])] : [])
+let testSwift: [SwiftSetting] = hasCLTTesting
+    ? [.unsafeFlags(["-F", cltFrameworks, "-Xfrontend", "-disable-cross-import-overlays"])] : []
 let testLink: [LinkerSetting] = hasCLTTesting ? [.unsafeFlags(["-F", cltFrameworks, "-Xlinker", "-rpath", "-Xlinker", cltFrameworks])] : []
 
 let package = Package(
     name: "Freefall",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v13)],
     products: [
         .library(name: "FreefallCore", targets: ["FreefallCore"]),
         .library(name: "FreefallClient", targets: ["FreefallClient"]),
@@ -48,12 +46,12 @@ let package = Package(
     ],
     targets: [
         // Pure Foundation: protocol, parser, mapping, event planning, kill switch.
-        .target(name: "FreefallCore", swiftSettings: v5),
+        .target(name: "FreefallCore"),
+        .systemLibrary(name: "CLibProc"),
         // macOS frameworks: capture, audio, executor, input tap, overlay, session.
         .target(
             name: "FreefallClient",
-            dependencies: ["FreefallCore"],
-            swiftSettings: v5,
+            dependencies: ["FreefallCore", "CLibProc"],
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("AVFoundation"),
@@ -68,11 +66,10 @@ let package = Package(
         .executableTarget(
             name: "FreefallApp",
             dependencies: ["FreefallCore", "FreefallClient"],
-            swiftSettings: v5,
             linkerSettings: [.linkedFramework("Carbon"), .linkedFramework("Security")]
         ),
-        .executableTarget(name: "freefall-client", dependencies: ["FreefallCore", "FreefallClient"], swiftSettings: v5),
-        .executableTarget(name: "FixtureApp", swiftSettings: v5),
+        .executableTarget(name: "freefall-client", dependencies: ["FreefallCore", "FreefallClient"]),
+        .executableTarget(name: "FixtureApp"),
         .testTarget(name: "FreefallAppTests", dependencies: ["FreefallApp"], swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(name: "FreefallCoreTests", dependencies: ["FreefallCore"], swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(

@@ -52,7 +52,10 @@ class SCKBackend:
     name = "screencapturekit"
 
     def __init__(self, exclude_bundle_ids: list[str] | None = None, shows_cursor: bool = True):
-        import ScreenCaptureKit  # noqa: F401  (import check)
+        import ScreenCaptureKit
+
+        if not hasattr(ScreenCaptureKit, "SCScreenshotManager"):
+            raise CaptureError("SCScreenshotManager requires macOS 14 or later")
 
         self.exclude = set(exclude_bundle_ids or [])
         self.shows_cursor = shows_cursor
@@ -153,6 +156,8 @@ def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = No
         except Exception as exc:  # pyobjc missing or macOS < 14
             errors.append(f"sck: {exc}")
     if prefer in ("auto", "mss"):
+        if exclude_bundle_ids:
+            raise CaptureError("Cannot exclude apps with mss. " + "; ".join(errors))
         try:
             return MSSBackend()
         except Exception as exc:

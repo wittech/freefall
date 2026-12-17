@@ -125,6 +125,16 @@ public enum UpdateCheck {
 
     public static let module = ["-m", "freefall.cli", "update"]
 
+    // Published DMGs currently require Apple silicon and macOS 14.
+    public static var supportsRelease: Bool {
+        #if arch(arm64)
+        if #available(macOS 14, *) { return true }
+        #endif
+        return false
+    }
+
+    public static let sourceUpdate = "To update Freefall on this Mac, rebuild from source with make app."
+
     public static func checkArguments(current: String) -> [String] {
         module + ["check", "--json", "--current", current, "--platform", "macos-arm64"]
     }
@@ -253,6 +263,7 @@ public enum UpdateCheck {
         }
 
         public func check(current: String, timeout: TimeInterval = 60) -> Outcome {
+            guard UpdateCheck.supportsRelease else { return .failed(UpdateCheck.sourceUpdate, releases: nil) }
             guard let d = run(UpdateCheck.checkArguments(current: current), timeout: timeout) else {
                 return .failed("The update check did not finish. Try again later.", releases: nil)
             }
@@ -261,6 +272,7 @@ public enum UpdateCheck {
 
         public func download(current: String, to dir: String, timeout: TimeInterval = 1800,
                              progress: @escaping (Int64, Int64) -> Void = { _, _ in }) -> Outcome {
+            guard UpdateCheck.supportsRelease else { return .failed(UpdateCheck.sourceUpdate, releases: nil) }
             guard let d = run(UpdateCheck.downloadArguments(current: current, to: dir), timeout: timeout,
                               progress: progress) else {
                 return .failed("The download did not finish. Try again later.", releases: nil)

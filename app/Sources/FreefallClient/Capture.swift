@@ -6,6 +6,46 @@ import ImageIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
+/// Ventura has no SCScreenshotManager. Take one complete frame with the
+/// original filter, including its app exclusions and private-mode limits.
+private final class StreamSnapshot: NSObject, SCStreamOutput {
+    private let queue = DispatchQueue(label: "freefall.snapshot")
+    private var stream: SCStream?
+    private var completion: ((CVPixelBuffer?) -> Void)?
+
+    func capture(filter: SCContentFilter, configuration: SCStreamConfiguration,
+                 done: @escaping (CVPixelBuffer?) -> Void) {
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
+        do {
+            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        } catch {
+            return done(nil)
+        }
+        self.stream = stream
+        completion = done
+        stream.startCapture { error in
+            if error != nil { self.queue.async { self.finish(nil) } }
+        }
+        // Keep this output alive through the first callback or timeout.
+        queue.asyncAfter(deadline: .now() + 2) { self.finish(nil) }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, sb.isValid, let pixels = sb.imageBuffer,
+              let info = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              info.first?[.status] as? Int == SCFrameStatus.complete.rawValue else { return }
+        finish(pixels)
+    }
+
+    private func finish(_ pixels: CVPixelBuffer?) {
+        guard let done = completion else { return }
+        completion = nil
+        stream?.stopCapture(completionHandler: nil)
+        stream = nil
+        done(pixels)
+    }
+}
+
 /// One encoded screen frame, ready for the wire.
 public struct CapturedFrame: Sendable {
     public var jpeg: Data
@@ -428,7 +468,13 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Replaceable in tests.
     lazy var snapshot: (SCStreamConfiguration, @escaping (CVPixelBuffer?) -> Void) -> Void = { [weak self] cfg, done in
         guard let filter = self?.snapshotFilter else { return done(nil) }
-        SCScreenshotManager.captureSampleBuffer(contentFilter: filter, configuration: cfg) { sb, _ in done(sb?.imageBuffer) }
+        #if compiler(>=5.9)
+        if #available(macOS 14, *) {
+            SCScreenshotManager.captureSampleBuffer(contentFilter: filter, configuration: cfg) { sb, _ in done(sb?.imageBuffer) }
+            return
+        }
+        #endif
+        StreamSnapshot().capture(filter: filter, configuration: cfg, done: done)
     }
 
     /// ScreenCaptureKit can stop calling back on a quiet display (a still

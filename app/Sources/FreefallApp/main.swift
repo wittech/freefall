@@ -166,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func popoverDidShow(_ notification: Notification) {
         guard let w = popover.contentViewController?.view.window else { return }
         let check: @Sendable (Notification) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.keepPopoverOnScreen() }
+            DispatchQueue.main.async { [weak self] in self?.keepPopoverOnScreen() }
         }
         popoverWatch = [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map {
             NotificationCenter.default.addObserver(forName: $0, object: w, queue: .main, using: check)

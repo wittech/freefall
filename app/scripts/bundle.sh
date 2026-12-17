@@ -49,11 +49,17 @@ sign() {
   if [ -n "$SIGN_KC" ]; then codesign --keychain "$SIGN_KC" "$@"; else codesign "$@"; fi
 }
 
-echo "==> swift build -c $CONFIG (FreefallApp, FixtureApp, freefall-client)"
-swift build -c "$CONFIG" --product FreefallApp
-swift build -c "$CONFIG" --product FixtureApp
-swift build -c "$CONFIG" --product freefall-client
-BIN="$(swift build -c "$CONFIG" --show-bin-path)"
+echo "==> Building FreefallApp, FixtureApp, freefall-client ($CONFIG)"
+if swift --version | grep -Eq 'Swift version 5\.8([. ]|$)' && ! xcrun --sdk macosx --show-sdk-platform-path >/dev/null 2>&1; then
+  # Ventura CLT lacks the PlatformPath that SwiftPM 5.8 queries before building.
+  BIN=".build/ventura/$CONFIG"
+  sh scripts/build-ventura.sh "$CONFIG" "$BIN"
+else
+  swift build -c "$CONFIG" --product FreefallApp
+  swift build -c "$CONFIG" --product FixtureApp
+  swift build -c "$CONFIG" --product freefall-client
+  BIN="$(swift build -c "$CONFIG" --show-bin-path)"
+fi
 
 make_app() {
   name="$1"; exe="$2"; plist="$3"; ents="$4"; icon="${5:-}"
